@@ -27,6 +27,8 @@ After rebuilding the library, run `go clean -cache`. Go's build cache does not n
 go get github.com/breeso/bree-go@main
 ```
 
+While `breeso/bree-go` is private, tell Go to fetch it with your Git credentials instead of the public module proxy: `go env -w GOPRIVATE=github.com/breeso`.
+
 ## Write a rule
 
 Rules live in a Go package of their own. Make a `rules` folder with a Go file that runs `bree-gen`:
