@@ -11,8 +11,6 @@ jobs:
   lint:
     name: Format and vet
     runs-on: ubuntu-latest
-    outputs:
-      can-read-bree: ${{ steps.access.outputs.ok }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,31 +32,19 @@ jobs:
           (cd laravel && go vet ./...)
           (cd examples/laravel-go && go vet ./...)
 
-      - id: access
-        name: Can this workflow read breeso/bree?
-        env:
-          KEY: ${{ secrets.BREE_DEPLOY_KEY }}
-        run: |
-          if [ -n "$KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
-            echo "::warning::BREE_DEPLOY_KEY is not set, so libbree cannot be built and the Go tests are skipped. Add a read-only deploy key for breeso/bree (deploy keys must be allowed in the org) as this secret."
-          fi
-
   test:
     name: Build libbree, generate, test
     needs: lint
-    if: needs.lint.outputs.can-read-bree == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
       # libbree is built from the engine's source until releases ship it.
-      # breeso/bree is private, so this reads it with a read-only deploy key.
       - uses: actions/checkout@v7
         with:
           repository: breeso/bree
           ref: ${{ vars.BREE_REF || 'main' }}
           path: bree-src
-          ssh-key: ${{ secrets.BREE_DEPLOY_KEY }}
 
       - uses: dtolnay/rust-toolchain@master
         with:

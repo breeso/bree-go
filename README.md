@@ -1,161 +1,99 @@
 <h1 align="center">bree-go</h1>
 
-<h3 align="center">Bree's Luau business rules in Go, type checked and tested by go generate, evaluated in-process.</h3>
+<h3 align="center">Bree's Luau business rules in Go: type checked and tested by go generate, evaluated in your process.</h3>
 
 <p align="center">
-  <a href="docs/getting-started.md"><b>Getting started</b></a> ·
+  <a href="https://bree.so/docs/go/getting-started/"><b>Getting started</b></a> ·
   <a href="docs/laravel-go.md"><b>Laravel Go</b></a> ·
   <a href="docs/reference.md"><b>Reference</b></a> ·
   <a href="https://github.com/breeso/bree"><b>Bree</b></a>
 </p>
 
-<br>
+<p align="center">
+  <a href="https://github.com/breeso/bree-go/actions/workflows/ci.yml"><img src="https://github.com/breeso/bree-go/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
+[Bree](https://github.com/breeso/bree) keeps business rules (eligibility, limits, pricing tiers, approvals) in small Luau files with their own types and tests. bree-go brings them to Go:
 
 ```go
+// rules/rules.go
 package rules
 
 //go:generate go run github.com/breeso/bree-go/cmd/bree-gen
 ```
 
+`go generate ./...` type checks every rule in `rules/`, runs its tests, and writes Go types for each rule's `Input` and `Output`. If anything fails, it names the file and line and writes nothing. Then:
+
 ```go
 engine, err := bree.Open(rules.Rules)
 if err != nil {
-	log.Fatal(err) // a rule that fails its tests never gets this far
+	log.Fatal(err)
 }
 defer engine.Close()
 
-d, err := rules.ShipmentEligibility.Decide(engine, rules.ShipmentEligibilityInput{
-	OriginPostalPrefix:      "M5V",
-	DestinationPostalPrefix: "H2X",
-	WeightGrams:             2500,
-	Service:                 rules.ShipmentEligibilityServiceStandard,
-	ServiceLimits:           limits,
+d, err := rules.FreeShipping.Decide(engine, rules.FreeShippingInput{
+	OrderTotalCents: 8000,
+	Country:         rules.FreeShippingCountryCA,
 })
-fmt.Println(d.Output.Eligible, d.Output.Reason) // true eligible
-```
-
-<p align="center"><sub>The <code>shipment_eligibility</code> rule from <a href="examples/laravel-go">examples/laravel-go</a>, called with Go types generated from its Luau types.</sub></p>
-
-## What is bree-go?
-
-[Bree](https://github.com/breeso/bree) keeps business rules (eligibility, limits, pricing tiers, approvals) in small Luau files with their types and tests. bree-go brings them to Go. `go generate` runs `bree-gen`, which type checks every rule, runs every test, and writes Go types for each rule's `Input` and `Output`; it writes nothing if anything fails. Your program embeds the rules and evaluates them through the same Rust engine every Bree integration uses, linked in with cgo: no server, no network hop, about 0.14 ms a decision.
-
-<table>
-<tr>
-<td width="50%" valign="middle">
-
-### A wrong rule never gets generated
-
-`bree-gen` refuses rules that do not type check or fail a test, and names each problem. The generated types come from the rule, so Go code that uses a field the rule no longer has fails `go build`.
-
-[Getting started →](docs/getting-started.md)
-
-</td>
-<td width="50%">
-
-```text
-shipment_eligibility.test.luau:29: test "a parcel exactly at the weight limit ships" failed
-    expected { eligible = true, reason = "eligible" }
-         got { eligible = false, reason = "overweight" }
-
-bree-gen: 1 problem; bree_rules.go was not written
-exit status 1
-```
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-```go
-func Check(r *web.Request) *web.Response {
-	body, err := r.JSON[json.RawMessage]()
-	if err != nil {
-		return web.Fail(err)
-	}
-	d, err := rules.ShipmentEligibility.DecideJSON(breelaravel.From(r), body)
-	if err != nil {
-		return breelaravel.Fail(err)
-	}
-	return web.JSON(Eligibility{Eligible: d.Output.Eligible, Reason: d.Output.Reason, Digest: d.Digest})
+if err != nil {
+	log.Fatal(err)
 }
+fmt.Println(d.Output.Free) // true
 ```
 
-</td>
-<td width="50%" valign="middle">
-
-### Laravel Go, with validation errors
-
-`breelaravel` installs the engine as a Laravel Go package, and refuses to start the application if the rules fail their checks. Input the rule rejects comes back as a 422 naming each field, like any failed validation.
-
-[Laravel Go →](docs/laravel-go.md)
-
-</td>
-</tr>
-</table>
-
-## Features
-
-<table>
-<tr>
-<td width="33%" valign="top">
-
-**Generated code**
-- Structs, string enums and constants per rule
-- Luau comments become Go doc comments
-- Rule sources embedded with `//go:embed`
-- `bree-gen -check` for stale files in CI
-
-</td>
-<td width="33%" valign="top">
-
-**Engine**
-- The Bree engine, linked with cgo
-- Typed `Decide`, or `DecideJSON` for request bodies
-- Safe to share between goroutines
-- Refuses rules whose types changed since generation
-
-</td>
-<td width="33%" valign="top">
-
-**Laravel Go**
-- A package for `laravel.Options.Packages`
-- `invalid()` becomes a field validation error
-- `BREE_RULES` to load and watch a directory
-- Reloads and refusals logged through `slog`
-
-</td>
-</tr>
-</table>
-
-## Built with
-
-<p>
-  <img src="https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go">
-  <img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/Luau-00A2FF?style=for-the-badge&logo=lua&logoColor=white" alt="Luau">
-</p>
+The engine is Bree's Rust engine, linked in with cgo: no server, no network hop, about 0.14 ms a decision.
 
 ## Quick start
 
-Requires Linux (amd64 or arm64), Go 1.24+, a C compiler, Rust 1.99+ and `objcopy`. There are no prebuilt engine libraries yet, so the first step builds one.
+Requires Linux (amd64 or arm64), Go 1.24+ with cgo and a C compiler, and Rust 1.99+ with a C++ compiler and `objcopy`. There are no prebuilt engine libraries yet, so the first step builds one (a few minutes the first time):
 
 ```bash
 git clone https://github.com/breeso/bree ~/bree
-export CGO_LDFLAGS="-L$(bash ~/bree/scripts/libbree.sh)"
+export CGO_LDFLAGS="-L$(bash ~/bree/scripts/libbree.sh)"   # add this to your shell profile
+```
+
+In your module:
+
+```bash
 go get github.com/breeso/bree-go@main
+mkdir rules   # then add rules/rules.go as above, and your first rule
 go generate ./...
 ```
 
-Then [write a rule and call it](docs/getting-started.md).
+[Getting started](docs/getting-started.md) walks through a first rule, its tests, and what each mistake looks like.
 
-## Learn more
+## Laravel Go
+
+`breelaravel` installs the engine as a [Laravel Go](docs/laravel-go.md) package. The application refuses to start if the rules fail their checks, and input a rule rejects comes back as a 422 naming each field, like any failed validation:
+
+```go
+d, err := rules.ShipmentEligibility.DecideJSON(breelaravel.From(r), body)
+if err != nil {
+	return breelaravel.Fail(err)
+}
+```
+
+[examples/laravel-go](examples/laravel-go) is a complete application with its rule, tests, and HTTP tests.
+
+## What you get
+
+- **Generated code:** a struct per `Input` and `Output`, string enums with constants, Luau comments as Go doc comments, and the rule sources embedded with `//go:embed`.
+- **Checks in CI:** `bree-gen -check` fails when the generated file is stale.
+- **A typed engine:** `Decide` with Go values, or `DecideJSON` for request bodies. Safe to share between goroutines. It refuses rules whose types changed since you generated.
+- **Optional reloading:** set `BREE_RULES` in Laravel Go to watch a directory. A change is used only once it passes, and reloads are logged through `slog`.
+
+## Documentation
 
 | | |
-|---|---|
-| **Go** | [Getting started](docs/getting-started.md) · [Laravel Go](docs/laravel-go.md) · [Reference](docs/reference.md) |
-| **Rules** | [Rules and types](https://github.com/breeso/bree/blob/main/docs/rules.md) · [Tests](https://github.com/breeso/bree/blob/main/docs/testing.md) · [Guarantees](https://github.com/breeso/bree/blob/main/docs/guarantees.md) · [Editor setup](https://github.com/breeso/bree/blob/main/docs/editors.md) |
-| **Running** | [The runtime](https://github.com/breeso/bree/blob/main/docs/runtime.md) · [Reloading](https://github.com/breeso/bree/blob/main/docs/reloading.md) |
+| --- | --- |
+| Go | [Getting started](docs/getting-started.md) · [Laravel Go](docs/laravel-go.md) · [Reference](docs/reference.md) |
+| Rules | [Rules and types](https://github.com/breeso/bree/blob/main/docs/rules.md) · [Tests](https://github.com/breeso/bree/blob/main/docs/testing.md) · [Guarantees](https://github.com/breeso/bree/blob/main/docs/guarantees.md) · [Editor setup](https://github.com/breeso/bree/blob/main/docs/editors.md) |
+| Running | [The runtime](https://github.com/breeso/bree/blob/main/docs/runtime.md) · [Reloading](https://github.com/breeso/bree/blob/main/docs/reloading.md) |
+
+## Status
+
+bree-go is at 0.1, on Linux only, and builds the engine from source. Build the library from the same commit of `breeso/bree` as the bree-go version you use, and run `go clean -cache` after rebuilding it: Go's build cache does not notice a changed C library.
 
 ## License
 
