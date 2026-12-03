@@ -1,0 +1,4 @@
+# libbree, built from github.com/breeso/bree by scripts/build-lib.sh
+/lib/*
+!/lib/README.md
+bree-src/

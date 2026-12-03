@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Format and vet
+    runs-on: ubuntu-latest
+    outputs:
+      can-read-bree: ${{ steps.access.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache-dependency-path: |
+            go.sum
+            laravel/go.sum
+            examples/laravel-go/go.sum
+
+      - name: Formatting
+        run: test -z "$(gofmt -l .)"
+
+      # vet compiles against include/bree.h; it does not need libbree.
+      - name: Vet
+        run: |
+          go vet ./...
+          (cd laravel && go vet ./...)
+          (cd examples/laravel-go && go vet ./...)
+
+      - id: access
+        name: Can this workflow read breeso/bree?
+        env:
+          KEY: ${{ secrets.BREE_DEPLOY_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "::warning::BREE_DEPLOY_KEY is not set, so libbree cannot be built and the Go tests are skipped. Add a read-only deploy key for breeso/bree (deploy keys must be allowed in the org) as this secret."
+          fi
+
+  test:
+    name: Build libbree, generate, test
+    needs: lint
+    if: needs.lint.outputs.can-read-bree == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # libbree is built from the engine's source until releases ship it.
+      # breeso/bree is private, so this reads it with a read-only deploy key.
+      - uses: actions/checkout@v7
+        with:
+          repository: breeso/bree
+          ref: ${{ vars.BREE_REF || 'main' }}
+          path: bree-src
+          ssh-key: ${{ secrets.BREE_DEPLOY_KEY }}
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bree-src
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache-dependency-path: |
+            go.sum
+            laravel/go.sum
+            examples/laravel-go/go.sum
+
+      - name: Build libbree
+        run: bash scripts/build-lib.sh bree-src
+
+      - name: The test rules are the engine's example rules
+        run: |
+          for f in shipment_eligibility.luau shipment_eligibility.test.luau; do
+            diff -u bree-src/examples/laravel-rust/rules/$f internal/testrules/$f
+            diff -u bree-src/examples/laravel-rust/rules/$f examples/laravel-go/rules/$f
+          done
+
+      - name: Generated files are up to date
+        run: |
+          go generate ./...
+          (cd examples/laravel-go && go generate ./...)
+          git diff --exit-code
+
+      - name: Test bree-go
+        run: go test ./...
+
+      - name: Test the Laravel Go package
+        working-directory: laravel
+        run: go test ./...
+
+      - name: Test the Laravel Go example
+        working-directory: examples/laravel-go
+        run: go test ./...
