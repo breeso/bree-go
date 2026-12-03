@@ -15,7 +15,7 @@ export CGO_LDFLAGS="-L$(bash ~/bree/scripts/libbree.sh)"
 | Platforms | Linux amd64 and arm64. macOS and Windows are not supported yet. |
 | Builds need | Rust 1.99+, a C++ compiler and `objcopy` (from binutils) |
 | Programs need | cgo (`CGO_ENABLED=1`, the default) and a C compiler at build time |
-| Size | about 44 MB on disk; only what is used is linked into your program |
+| Size | `libbree.a` is about 44 MB. The Laravel Go example, which links it, builds to a 61 MB binary. |
 | Version | `bree.Version` is the version of the linked engine |
 
 The header, `include/bree.h`, ships with bree-go, so cgo only needs to be told where the library is. Build the library from the same commit of `breeso/bree` as the bree-go version you use: the two share a C interface that may change until the first release.
