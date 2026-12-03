@@ -15,6 +15,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +26,7 @@ import (
 
 func main() {
 	rules := flag.String("rules", ".", "the rules directory, relative to the package")
-	pkg := flag.String("package", os.Getenv("GOPACKAGE"), "the package of the generated file (default: the package go generate runs in)")
+	pkg := flag.String("package", os.Getenv("GOPACKAGE"), "the package of the generated file (default: the package go generate runs in, or of the Go files in this directory)")
 	out := flag.String("out", "bree_rules.go", "the file to write")
 	check := flag.Bool("check", false, "write nothing; exit 1 if the file is missing or out of date")
 	flag.Parse()
@@ -45,6 +47,9 @@ func main() {
 }
 
 func run(rules, pkg, out string, check bool) error {
+	if pkg == "" {
+		pkg = packageHere(out)
+	}
 	if pkg == "" {
 		return errors.New("no package: run bree-gen from go generate, or pass -package")
 	}
@@ -71,6 +76,22 @@ func run(rules, pkg, out string, check bool) error {
 		return fmt.Errorf("%s is out of date; run go generate", out)
 	}
 	return os.WriteFile(out, code, 0o644)
+}
+
+// packageHere is the package of the Go files in the current directory,
+// for running bree-gen by hand, outside go generate.
+func packageHere(out string) string {
+	names, _ := filepath.Glob("*.go")
+	for _, name := range names {
+		if name == out || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.PackageClauseOnly)
+		if err == nil {
+			return f.Name.Name
+		}
+	}
+	return ""
 }
 
 func plural(n int) string {

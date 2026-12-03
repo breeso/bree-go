@@ -3,7 +3,7 @@ module github.com/breeso/bree-go/laravel
 go 1.27
 
 require (
-	github.com/breeso/bree-go v0.0.0
+	github.com/breeso/bree-go v0.0.0-20261203045043-ab38a8a2ee3f
 	go.laravel.com v0.1.1
 )
 
@@ -41,5 +41,7 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-// Until bree-go is tagged, build against the module beside this one.
+// This repository's own builds and tests use the module beside this one.
+// Go ignores this line when the package is used as a dependency; the
+// require above is what users get.
 replace github.com/breeso/bree-go => ../

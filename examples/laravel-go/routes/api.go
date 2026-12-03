@@ -8,5 +8,5 @@ import (
 )
 
 func API(route *routing.Router, cfg *config.Config) {
-	route.Post("/shipments/eligibility", shipments.Eligibility)
+	route.Post("/shipments/eligibility", shipments.Check)
 }
