@@ -19,7 +19,7 @@ var Rules = bree.Bundle{
 	Root:  ".",
 	Files: files,
 	Rules: []bree.RuleSpec{
-		{Name: "shipment_eligibility", Fingerprint: "23dedf5065136b58"},
+		{Name: "shipment_eligibility", Fingerprint: "fb3be3b30efe8eea"},
 	},
 }
 
@@ -28,7 +28,7 @@ var Rules = bree.Bundle{
 // Decides whether a parcel can ship with the service the customer picked.
 // The caller passes in the carrier's current limits, so the rule never
 // fetches data.
-var ShipmentEligibility = bree.Rule[ShipmentEligibilityInput, ShipmentEligibilityOutput]{Name: "shipment_eligibility", Fingerprint: "23dedf5065136b58"}
+var ShipmentEligibility = bree.Rule[ShipmentEligibilityInput, ShipmentEligibilityOutput]{Name: "shipment_eligibility", Fingerprint: "fb3be3b30efe8eea"}
 
 type ShipmentEligibilityInput struct {
 	// The first characters of the origin postal code, upper case, such as M5V.
