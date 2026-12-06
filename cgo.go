@@ -9,6 +9,8 @@ package bree
 #include <stdlib.h>
 #include <string.h>
 #include "bree.h"
+
+static const char *bree_header_version(void) { return BREE_VERSION; }
 */
 import "C"
 
@@ -30,6 +32,10 @@ func take(ptr *C.char) []byte {
 
 func libraryVersion() string {
 	return C.GoString(C.bree_version())
+}
+
+func headerVersion() string {
+	return C.GoString(C.bree_header_version())
 }
 
 func cOpen(options []byte) (*C.BreeEngine, []byte) {

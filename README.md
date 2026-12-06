@@ -93,7 +93,11 @@ if err != nil {
 
 ## Status
 
-bree-go is at 0.1, on Linux only, and builds the engine from source. Build the library from the same commit of `breeso/bree` as the bree-go version you use, and run `go clean -cache` after rebuilding it: Go's build cache does not notice a changed C library.
+bree-go is at 0.1, on Linux only, and builds the engine from source. Build the library from the same commit of `breeso/bree` as the bree-go version you use, and run `go clean -cache` after rebuilding it: Go's build cache does not notice a changed C library. If the library and bree-go's header are from different versions of the engine, `bree.Open` and `bree-gen` say so and stop.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

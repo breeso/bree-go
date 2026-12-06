@@ -12,6 +12,9 @@ import (
 // directory relative to the generated file. bree-gen calls this; it fails
 // with a *LoadError listing every problem.
 func GenerateGo(root, pkg string, files map[string]string) ([]byte, error) {
+	if errVersion != nil {
+		return nil, errVersion
+	}
 	answer := cGenerateGo(map[string]any{"root": root, "package": pkg, "files": files})
 	var result struct {
 		Code *string `json:"code"`
