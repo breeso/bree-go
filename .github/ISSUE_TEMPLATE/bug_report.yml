@@ -1,0 +1,52 @@
+name: Bug report
+description: bree-go did something wrong, such as a wrong decision, a crash, or a build or bree-gen error that does not explain itself.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. A way for a rule to escape the sandbox, run past its limits or crash the program is a security issue: report it privately, as [SECURITY.md](https://github.com/breeso/bree-go/blob/main/SECURITY.md) describes, not here. If the problem is in the engine itself rather than the Go side, it may belong in [breeso/bree](https://github.com/breeso/bree/issues).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, and what bree-go, bree-gen or the Go toolchain printed. Paste errors as text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The rule, input and Go code
+      description: The smallest rule, input or Go program that shows the problem. Leave out anything private.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The bree-go version or commit, `bree.Version` (the linked libbree), and `go version`
+      placeholder: "bree-go a1b2c3d, libbree 0.1.0, go1.27.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: integration
+    attributes:
+      label: Where you use it
+      multiple: true
+      options:
+        - bree-gen (go generate)
+        - The bree package (Open, Decide, Evaluate)
+        - Laravel Go (breelaravel)
+        - Building libbree
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: "Ubuntu 24.04, amd64"

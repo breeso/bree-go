@@ -1,0 +1,32 @@
+name: Feature request
+description: Something bree-go should do, or do differently.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do in Go, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work from your program's side. Code is welcome.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now
+      description: Workarounds you use, or other approaches you considered.
+  - type: dropdown
+    id: integration
+    attributes:
+      label: Where it applies
+      multiple: true
+      options:
+        - bree-gen and generated code
+        - The bree package
+        - Laravel Go (breelaravel)
+        - Platforms and building libbree
+        - Other
