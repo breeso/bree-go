@@ -31,6 +31,23 @@ import (
 // Version is the version of the linked engine, such as "0.1.0".
 var Version = libraryVersion()
 
+// HeaderVersion is the engine version that include/bree.h, the declarations
+// this package was compiled against, belongs to.
+var HeaderVersion = headerVersion()
+
+// errVersion is set when the linked library is not the one the header
+// describes. Every call into the library refuses to run then.
+var errVersion = checkVersions(HeaderVersion, Version)
+
+// checkVersions fails unless the library and the header are the same
+// version of the engine.
+func checkVersions(header, library string) error {
+	if header == library {
+		return nil
+	}
+	return fmt.Errorf("bree: the linked libbree is version %s, but this bree-go was written for %s (include/bree.h); build libbree from the github.com/breeso/bree release that matches, then run go clean -cache", library, header)
+}
+
 // Bundle is a set of rule sources and the types the program was built
 // against. bree-gen generates one, named Rules, with the sources embedded.
 type Bundle struct {
@@ -46,8 +63,26 @@ type Bundle struct {
 
 // RuleSpec names a rule and the fingerprint of its Input and Output types.
 type RuleSpec struct {
-	Name        string
-	Fingerprint string
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// Manifest lists the rules a program was built with and the fingerprint
+// of each one's types. Written to a file as JSON, it lets
+// `bree check --expect <file>` say before a deploy whether the program
+// would load a rules directory.
+type Manifest struct {
+	// Bree is the engine version that computed the fingerprints.
+	Bree  string     `json:"bree"`
+	Rules []RuleSpec `json:"rules"`
+}
+
+// Expected returns the bundle's manifest: the rules bree-gen generated
+// types for, and their fingerprints.
+func (b Bundle) Expected() Manifest {
+	rules := make([]RuleSpec, len(b.Rules))
+	copy(rules, b.Rules)
+	return Manifest{Bree: Version, Rules: rules}
 }
 
 // Limits bound one evaluation. A zero field keeps the engine's default:
@@ -87,18 +122,23 @@ func WithLimits(limits Limits) Option { return func(o *options) { o.limits = lim
 
 // Engine evaluates rules. Open one per program and share it.
 type Engine struct {
-	mu     sync.RWMutex
-	ptr    enginePtr
-	root   string
-	stop   chan struct{}
-	done   chan struct{}
-	logger *slog.Logger
+	// mu guards ptr: evaluations hold it for reading, Close for writing.
+	mu        sync.RWMutex
+	ptr       enginePtr
+	root      string
+	stop      chan struct{}
+	done      chan struct{}
+	closeOnce sync.Once
+	logger    *slog.Logger
 }
 
 // Open loads a bundle's rules, type checks them, runs their tests, and
 // checks that each rule still has the types the program was generated with.
 // It fails with a *LoadError listing every problem.
 func Open(bundle Bundle, opts ...Option) (*Engine, error) {
+	if errVersion != nil {
+		return nil, errVersion
+	}
 	o := options{}
 	for _, opt := range opts {
 		opt(&o)
@@ -194,20 +234,24 @@ func ReadFiles(fsys fs.FS, root string) (map[string]string, error) {
 	return files, nil
 }
 
-// Close frees the engine and stops its reload loop. Evaluations after
-// Close fail.
+// Close stops the reload loop and frees the engine, once evaluations in
+// progress have finished. Evaluations after Close fail. Close is safe to
+// call from several goroutines and more than once: every call returns
+// after the engine is closed.
 func (e *Engine) Close() error {
-	if e.stop != nil {
-		close(e.stop)
-		<-e.done
-		e.stop = nil
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.ptr != nil {
-		cClose(e.ptr)
-		e.ptr = nil
-	}
+	e.closeOnce.Do(func() {
+		if e.stop != nil {
+			// The loop logs what is left and exits; it never runs again.
+			close(e.stop)
+			<-e.done
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.ptr != nil {
+			cClose(e.ptr)
+			e.ptr = nil
+		}
+	})
 	return nil
 }
 
@@ -218,7 +262,10 @@ type Decision[O any] struct {
 	// Digest identifies the source that decided: a SHA-256 over the rule
 	// and the modules it requires.
 	Digest string `json:"digest"`
-	Output O      `json:"output"`
+	// Fingerprint identifies the rule's Input and Output types: the
+	// contract the decision was made under.
+	Fingerprint string `json:"fingerprint"`
+	Output      O      `json:"output"`
 }
 
 // Evaluate runs a rule on JSON input and returns its output as JSON. The
@@ -297,7 +344,7 @@ func (r Rule[I, O]) DecideJSON(e *Engine, input []byte) (Decision[O], error) {
 	if err := dec.Decode(&out); err != nil {
 		return Decision[O]{}, &Error{Code: InvalidOutput, Message: fmt.Sprintf("the output of %s does not fit its Go type: %v", r.Name, err)}
 	}
-	return Decision[O]{Rule: d.Rule, Digest: d.Digest, Output: out}, nil
+	return Decision[O]{Rule: d.Rule, Digest: d.Digest, Fingerprint: d.Fingerprint, Output: out}, nil
 }
 
 func (e *Engine) log() *slog.Logger {

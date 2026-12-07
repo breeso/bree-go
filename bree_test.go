@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -54,6 +56,9 @@ func TestDecideWithGeneratedTypes(t *testing.T) {
 	}
 	if d.Rule != "shipment_eligibility" || !strings.HasPrefix(d.Digest, "sha256:") {
 		t.Fatalf("got rule %q digest %q", d.Rule, d.Digest)
+	}
+	if d.Fingerprint != testrules.ShipmentEligibility.Fingerprint {
+		t.Fatalf("got fingerprint %q, want %q", d.Fingerprint, testrules.ShipmentEligibility.Fingerprint)
 	}
 
 	d, err = testrules.ShipmentEligibility.Decide(engine, parcel(30001))
@@ -114,6 +119,9 @@ func TestEvaluateByName(t *testing.T) {
 	}
 	if string(d.Output) != `{"eligible":true,"reason":"eligible"}` {
 		t.Fatalf("got %s", d.Output)
+	}
+	if d.Fingerprint != testrules.ShipmentEligibility.Fingerprint {
+		t.Fatalf("got fingerprint %q", d.Fingerprint)
 	}
 
 	_, err = engine.Evaluate("nope", []byte(`{}`))
@@ -274,5 +282,97 @@ func TestClosedEngine(t *testing.T) {
 	engine.Close()
 	if _, err := engine.Evaluate("shipment_eligibility", []byte(`{}`)); err == nil {
 		t.Fatal("a closed engine evaluated")
+	}
+}
+
+func TestCloseIsSafeConcurrentlyAndDuringReloads(t *testing.T) {
+	dir := t.TempDir()
+	rule, test := source(t, "shipment_eligibility.luau"), source(t, "shipment_eligibility.test.luau")
+	if err := os.WriteFile(filepath.Join(dir, "shipment_eligibility.luau"), []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shipment_eligibility.test.luau"), []byte(test), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	for round := range 20 {
+		engine, err := bree.Open(testrules.Rules, bree.WithDir(dir), bree.WithReload(time.Millisecond), bree.WithLogger(quiet))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Keep the reload loop busy with changes while everything closes.
+		edits := make(chan struct{})
+		go func() {
+			defer close(edits)
+			for i := range 5 {
+				text := strings.Replace(rule, "local EXPRESS_MAX_GRAMS = 20000", fmt.Sprintf("local EXPRESS_MAX_GRAMS = %d", 20000+i%2), 1)
+				_ = os.WriteFile(filepath.Join(dir, "shipment_eligibility.luau"), []byte(text), 0o644)
+				time.Sleep(time.Millisecond)
+			}
+		}()
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if err := engine.Close(); err != nil {
+					t.Error(err)
+				}
+				// After Close returns, the engine is closed for everyone.
+				if _, err := engine.Evaluate("shipment_eligibility", []byte(`{}`)); err == nil {
+					t.Error("evaluated after Close returned")
+				}
+			}()
+		}
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, err := testrules.ShipmentEligibility.Decide(engine, parcel(1200))
+				var e *bree.Error
+				if err != nil && !(errors.As(err, &e) && e.Message == "the engine is closed") {
+					t.Errorf("round %d: %v", round, err)
+				}
+				engine.Rules()
+			}()
+		}
+		time.Sleep(time.Duration(round%4) * time.Millisecond)
+		close(start)
+		wg.Wait()
+		<-edits
+		if err := engine.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheBundleWritesItsManifest(t *testing.T) {
+	m := testrules.Rules.Expected()
+	if m.Bree != bree.Version || len(m.Rules) != 1 || m.Rules[0] != (bree.RuleSpec{Name: "shipment_eligibility", Fingerprint: testrules.ShipmentEligibility.Fingerprint}) {
+		t.Fatalf("got %+v", m)
+	}
+	body, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf(`{"bree":%q,"rules":[{"name":"shipment_eligibility","fingerprint":%q}]}`, bree.Version, testrules.ShipmentEligibility.Fingerprint)
+	if string(body) != want {
+		t.Fatalf("got %s\nwant %s", body, want)
+	}
+	// The manifest is a copy: changing it leaves the bundle alone.
+	m.Rules[0].Name = "changed"
+	if testrules.Rules.Rules[0].Name != "shipment_eligibility" {
+		t.Fatal("the manifest shares the bundle's rules")
+	}
+}
+
+func TestTheLibraryAndHeaderVersionsMatch(t *testing.T) {
+	if bree.Version != bree.HeaderVersion {
+		t.Fatalf("libbree %s, include/bree.h %s", bree.Version, bree.HeaderVersion)
 	}
 }

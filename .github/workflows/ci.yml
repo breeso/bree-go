@@ -39,11 +39,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # libbree is built from the engine's source until releases ship it.
+      # libbree is built from the engine's source until releases ship it, at the
+      # engine commit this header matches (move it to the v0.1.0 tag once tagged).
       - uses: actions/checkout@v7
         with:
           repository: breeso/bree
-          ref: ${{ vars.BREE_REF || 'main' }}
+          ref: ${{ vars.BREE_REF || '0098eb23963b17f0ca23bdd3bd2ff8f38482a076' }}
           path: bree-src
 
       - uses: dtolnay/rust-toolchain@master

@@ -16,9 +16,13 @@ export CGO_LDFLAGS="-L$(bash ~/bree/scripts/libbree.sh)"
 | Builds need | Rust 1.99+, a C++ compiler and `objcopy` (from binutils) |
 | Programs need | cgo (`CGO_ENABLED=1`, the default) and a C compiler at build time |
 | Size | `libbree.a` is about 44 MB. The Laravel Go example, which links it, builds to a 61 MB binary. |
-| Version | `bree.Version` is the version of the linked engine |
+| Version | `bree.Version` is the version of the linked engine, `bree.HeaderVersion` the version `include/bree.h` belongs to |
 
-The header, `include/bree.h`, ships with bree-go, so cgo only needs to be told where the library is. Build the library from the same commit of `breeso/bree` as the bree-go version you use: the two share a C interface that may change until the first release.
+The header, `include/bree.h`, ships with bree-go, so cgo only needs to be told where the library is. Build the library from the same commit of `breeso/bree` as the bree-go version you use: the two share a C interface that may change until the first release. When the package loads, it compares the library's version with the header's. If they differ, `Open`, `OpenDir` and `GenerateGo` (and so `bree-gen`) fail with an error naming both, rather than calling into a library that may not match:
+
+```text
+bree: the linked libbree is version 0.2.0, but this bree-go was written for 0.1.0 (include/bree.h); build libbree from the github.com/breeso/bree release that matches, then run go clean -cache
+```
 
 The script strips the LLVM bitcode sections from the archive (`objcopy --remove-section=.llvmbc --remove-section=.llvmcmd`), because Go's linker refuses archives that carry them.
 
@@ -38,7 +42,7 @@ defer engine.Close()
 | --- | --- |
 | `bree.Open(bundle, opts...)` | Loads a bundle that `bree-gen` generated: type checks the rules, runs their tests, and checks each rule still has the types the code was generated for. |
 | `bree.OpenDir(dir, opts...)` | Loads a directory with no generated types to check against. For tools, and programs that only use `Evaluate`. |
-| `engine.Close()` | Frees the engine and stops its reload loop. Calls after `Close` fail. Safe to call twice. |
+| `engine.Close()` | Stops the reload loop and frees the engine once evaluations in progress finish. Calls after `Close` fail. Safe to call more than once, from several goroutines at once, and while a reload is running: every call returns after the engine is closed. |
 
 An engine is safe to use from many goroutines. Open one when the program starts and share it.
 
@@ -76,11 +80,27 @@ A decision:
 
 ```go
 type Decision[O any] struct {
-	Rule   string // "free_shipping"
-	Digest string // "sha256:...", over the rule and every module it requires
-	Output O
+	Rule        string // "free_shipping"
+	Digest      string // "sha256:...", over the rule and every module it requires
+	Fingerprint string // "ef6a9cd84918712d", the Input and Output types it was decided under
+	Output      O
 }
 ```
+
+Log `Digest` and `Fingerprint` with decisions you may need to explain: together they name the exact source and the contract that decided.
+
+## The manifest
+
+`rules.Rules.Expected()` returns a `bree.Manifest`: the rules the program was generated for and the fingerprint of each one's types. Write it out as JSON when the program builds,
+
+```go
+// cmd/bree-manifest/main.go
+func main() {
+	json.NewEncoder(os.Stdout).Encode(rules.Rules.Expected())
+}
+```
+
+and `bree check --expect <file>` tells, before a rules directory is deployed, whether the program would load it. See [Shipping rule changes](https://github.com/breeso/bree/blob/main/docs/shipping-rule-changes.md).
 
 ## Errors
 
